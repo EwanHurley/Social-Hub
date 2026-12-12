@@ -1,0 +1,178 @@
+import java.util.*;
+import java.io.*;
+import java.net.*;
+
+class Server {
+    static List<String> users = Collections.synchronizedList(new ArrayList<>());
+    static List<String> chat = Collections.synchronizedList(new ArrayList<>());
+    static Maze maze = new Maze(10, 10);
+
+    //handles chat and game status
+    static class PassiveHandler implements Runnable {
+        PrintWriter write;
+        int chatSize = chat.size();
+        int pos;
+
+        public PassiveHandler(PrintWriter w, int p) {
+            write = w;
+            pos = p;
+        }
+
+        private void send(String message) {
+            write.println(message);
+            write.println("end");
+        }
+
+        public void run() {
+            while (users.get(pos) != null) {
+                if (chatSize < chat.size()) {
+                    send(chat.get(chatSize));
+                    chatSize++;
+                }
+
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException e) {
+                    System.err.println("Error during passive check");
+                    break;
+                }
+            }
+        }
+    }
+
+    static class ClientHandler implements Runnable {
+        Socket client;
+        int pos;
+
+        public ClientHandler(Socket c, int p) {
+            client = c;
+            pos = p;
+        }
+
+        private void send(PrintWriter write, String message) {
+            write.println(message);
+            write.println("end");
+        }
+
+        public void run() {
+            PrintWriter write;
+            BufferedReader read;
+
+            try {
+                String text, response;
+
+                write = new PrintWriter(client.getOutputStream(), true);
+                read = new BufferedReader(new InputStreamReader(client.getInputStream()));
+
+                PassiveHandler handler = new PassiveHandler(write, pos);
+                new Thread(handler).start();
+
+                while((text = read.readLine()) != null) {
+                    System.out.println(users.get(pos) +  " sent: " + text);
+                    String[] message = text.split(" ");
+                    response = "";
+
+                    if (message[0].equals("setName")) {
+                        if (message.length == 2) {
+                            users.set(pos, message[1]);
+                            response = "confirmed";
+                        } else {
+                            response = "incorrect format: setName <name>";
+                        }
+                    } else if (message[0].equals("chat")) {
+                        if (message.length > 1) {
+                            String temp = message[1];
+                            for (int i = 2; i < message.length; i++) {
+                                temp += " " + message[i];
+                            }
+                            chat.add(users.get(pos) + ": " + temp);
+                            response = "confirmed";
+                        } else {
+                            response = "incorrect format: chat <message>";
+                        }
+                    } else if (message[0].equals("getName")) {
+                        response = users.get(pos);
+                    } else if (message[0].equals("getNameList")) {
+                        int index = 1;
+                        for (int i = 0; i < users.size(); i++) {
+                            if (users.get(i) != null) {
+                                if (index > 1) response += "\n";
+                                response += index + ": " + users.get(i);
+                                index++;
+                            }
+                        }
+                    } else if (message[0].equals("getChat")) {
+                        if (chat.size() == 0) {
+                            response = "chat is empty";
+                        } else {
+                            response = chat.get(0);
+                            for (int i = 1; i < chat.size(); i++) {
+                                response += "\n" + chat.get(i);
+                            }
+                        }
+                    } else if (message[0].equals("getMaze")) {
+                        response = "maze\n" + maze.toString();
+                    }
+
+                    send(write, response);
+                }
+
+                System.out.println(users.get(pos) + " disconnected");
+                users.set(pos, null);
+
+                write.close();
+                read.close();
+                client.close();
+            } catch (IOException e) {
+                System.err.println("Error connecting to client");
+            }
+        }
+    }
+
+    public static void main(String[] args) {
+        ServerSocket server = null;
+        try {
+            server = new ServerSocket(10101);
+            server.setReuseAddress(true);
+            System.out.println("Starting server");
+
+            maze.generateMaze();
+            System.out.println(maze.printMaze());
+
+            while (true) {
+                Socket client = server.accept();
+                System.out.println("Connected to client " + client.getRemoteSocketAddress());
+
+                int playerPos = 0;
+                Boolean expand = true;
+                for (int i = 0; i < users.size(); i++) {
+                    if (users.get(i) == null) {
+                        expand = false;
+                        playerPos = i;
+                    }
+                }
+                if (expand) {
+                    playerPos = users.size();
+                    users.add("Player" + (playerPos + 1));
+                } else {
+                    users.set(playerPos, "Player" + (playerPos + 1));
+                }
+
+                ClientHandler handler = new ClientHandler(client, playerPos);
+                new Thread(handler).start();
+            }
+        } catch (IOException e) {
+            System.err.println("Server failed to start");
+            System.exit(1);
+        } finally {
+            if (server != null) {
+                try {
+                    server.close();
+                    System.out.println("Server closed");
+                } catch (IOException e) {
+                    System.err.println("Error closing the server");
+                }
+            }
+        }
+    }
+}

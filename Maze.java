@@ -1,0 +1,168 @@
+import java.util.*;
+import java.io.*;
+
+class Maze {
+    enum Direction {
+        UP, DOWN, LEFT, RIGHT
+    }
+
+    Node[][] maze;
+    int width, height;
+    Random rand = new Random();
+
+    public Maze(int w, int h) {
+        maze = new Node[h][w];
+        width = w;
+        height = h;
+
+        for (int i = 0; i < height; i++) {
+            for (int j = 0; j < width; j++) {
+                maze[i][j] = new Node();
+            }
+        }
+    }
+
+    public Maze(String copy) {
+        String[] nodes = copy.split(" ");
+
+        width = Integer.parseInt(nodes[0]);
+        height = Integer.parseInt(nodes[1]);
+
+        maze = new Node[height][width];
+
+        for (int i = 0; i < height; i++) {
+            for (int j = 0; j < width; j++) {
+                maze[i][j] = new Node();
+            }
+        }
+
+        int x = 0;
+        int y = 0;
+
+        for (int i = 2; i < nodes.length; i++) {
+            if (x >= width || y >= height) {
+                System.err.println("Error: invalid input format - x = " + x + " y  = " + y);
+                break;
+            }
+
+            maze[y][x].setWalls(nodes[i]);
+            x++;
+
+            if (x == width) {
+                x = 0;
+                y++;
+            }
+        }
+    }
+
+    public void generateMaze() {
+        for (int i = 0; i < height; i++) {
+            for (int j = 0; j < width; j++) {
+                maze[i][j].reset();
+            }
+        }
+
+        Direction init;
+        if (rand.nextInt(2) == 0) {
+            init = Direction.DOWN;
+        } else {
+            init = Direction.RIGHT;
+        }
+
+        genMazeHelper(0, 0, init);
+    }
+
+    private void genMazeHelper(int x, int y, Direction dir) {
+        if (maze[y][x].hasGap()) return;
+
+        if (x != 0 || y != 0) {
+            switch (dir) {
+                case UP:
+                    maze[y+1][x].setWall(0, false);
+                    maze[y][x].setWall(1, false);
+                    break;
+                case DOWN:
+                    maze[y-1][x].setWall(1, false);
+                    maze[y][x].setWall(0, false);
+                    break;
+                case LEFT:
+                    maze[y][x+1].setWall(2, false);
+                    maze[y][x].setWall(3, false);
+                    break;
+                case RIGHT:
+                    maze[y][x-1].setWall(3, false);
+                    maze[y][x].setWall(2, false);
+                    break;
+            }
+        }
+
+        Direction[] moves = {Direction.UP, Direction.DOWN, Direction.LEFT, Direction.RIGHT};
+
+        for (int i = 0; i < 10; i++) { //shuffle
+            int m1 = rand.nextInt(4);
+            int m2 = rand.nextInt(4);
+
+            while (m1 == m2) {
+                m2 = rand.nextInt(4);
+            }
+
+            Direction temp = moves[m1];
+            moves[m1] = moves[m2];
+            moves[m2] = temp;
+        }
+
+        for (int i = 0; i < 4; i++) {
+            if (moves[i] == Direction.UP && y > 0) {
+                genMazeHelper(x, y - 1, moves[i]);
+            } else if (moves[i] == Direction.DOWN && y < height - 1) {
+                genMazeHelper(x, y + 1, moves[i]);
+            } else if (moves[i] == Direction.LEFT && x > 0) {
+                genMazeHelper(x - 1, y, moves[i]);
+            } else if (moves[i] == Direction.RIGHT && x < width - 1) {
+                genMazeHelper(x + 1, y, moves[i]);
+            }
+        }
+    }
+
+    public String printMaze() {
+        String ret = "";
+        String[] rows = new String[(2 * height) + 1];
+
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = "##";
+        }
+
+        for (int i = 0; i < (4 * width); i++) {
+            rows[0] += "#";
+        }
+
+        for (int i = 0; i < height; i++) {
+            for (int j = 0; j < width; j++) {
+                rows[(2 * i) + 1] += "  ";
+                rows[(2 * i) + 1] += (maze[i][j].getWall(3)) ? "##" : "  ";
+                rows[(2 * i) + 2] += (maze[i][j].getWall(1)) ? "##" : "  ";
+                rows[(2 * i) + 2] += "##";
+            }
+        }
+
+        for (String row : rows) {
+            ret += row + "\n";
+        }
+
+        return ret;
+    }
+
+    public String toString() {
+        String ret = "";
+
+        ret += width + " " + height + " ";
+
+        for (int i = 0; i < height; i++) {
+            for (int j = 0; j < width; j++) {
+                ret += maze[i][j].toString() + " ";
+            }
+        }
+
+        return ret;
+    }
+}
