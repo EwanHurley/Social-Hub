@@ -9,6 +9,7 @@ class Maze {
     Node[][] maze;
     int width, height;
     Random rand = new Random();
+    Set<Character> players = new HashSet<>();
 
     public Maze(int w, int h) {
         maze = new Node[h][w];
@@ -17,7 +18,7 @@ class Maze {
 
         for (int i = 0; i < height; i++) {
             for (int j = 0; j < width; j++) {
-                maze[i][j] = new Node();
+                maze[i][j] = new Node(2);
             }
         }
     }
@@ -32,7 +33,7 @@ class Maze {
 
         for (int i = 0; i < height; i++) {
             for (int j = 0; j < width; j++) {
-                maze[i][j] = new Node();
+                maze[i][j] = new Node(2);
             }
         }
 
@@ -40,10 +41,7 @@ class Maze {
         int y = 0;
 
         for (int i = 2; i < nodes.length; i++) {
-            if (x >= width || y >= height) {
-                System.err.println("Error: invalid input format - x = " + x + " y  = " + y);
-                break;
-            }
+            if (i == height * width + 2) break;
 
             maze[y][x].setWalls(nodes[i]);
             x++;
@@ -53,6 +51,39 @@ class Maze {
                 y++;
             }
         }
+    }
+
+    public int getWidth() {
+        return width;
+    }
+
+    public int getHeight() {
+        return height;
+    }
+
+    public int addPlayer(char name, int x, int y) {
+        if (players.contains(name)) return 1;
+        if (x < 0 || x >= width) return 2;
+        if (y < 0 || y >= height) return 3;
+
+        Boolean result = maze[y][x].addPlayer(name);
+        if (result) {
+            players.add(name);
+            return 0;
+        } else {
+            return 4;
+        }
+    }
+
+    public Boolean removePlayer(char name) {
+        if (!players.contains(name)) return false;
+        players.remove(name);
+        for (int i = 0; i < height; i++) {
+            for (int j = 0; j < width; j++) {
+                if (maze[i][j].removePlayer(name)) return true;
+            }
+        }
+        return false;
     }
 
     public void generateMaze() {
@@ -138,7 +169,16 @@ class Maze {
 
         for (int i = 0; i < height; i++) {
             for (int j = 0; j < width; j++) {
-                rows[(2 * i) + 1] += "  ";
+                char[] players = maze[i][j].getPlayers();
+
+                for (char p : players) {
+                    if (p == 0) {
+                        rows[(2 * i) + 1] += " ";
+                    } else {
+                        rows[(2 * i) + 1] += p;
+                    }
+                }
+
                 rows[(2 * i) + 1] += (maze[i][j].getWall(3)) ? "##" : "  ";
                 rows[(2 * i) + 2] += (maze[i][j].getWall(1)) ? "##" : "  ";
                 rows[(2 * i) + 2] += "##";

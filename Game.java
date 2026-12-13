@@ -4,7 +4,6 @@ import java.net.*;
 
 class Game {
     static String input = "";
-    static Maze maze = null;
 
     static class RecieveHandler implements Runnable {
         static BufferedReader read;
@@ -16,26 +15,16 @@ class Game {
 
         private static String recv() {
             String message = "";
-            Boolean getMaze = false;
 
             try {
                 String text = read.readLine();
 
                 while (!text.equals("end")) {
-                    if (text.equals("maze")) {
-                        getMaze = true;
-                    } else {
-                        message += text + "\n";
-                    }
+                    message += text + "\n";
 
                     text = read.readLine();
                 }
-
-                if (getMaze) {
-                    System.out.println(message);
-                    maze = new Maze(message);
-                    return maze.printMaze();
-                }
+                
             } catch (IOException e) {
                 System.err.println("Error reading from server");
             }

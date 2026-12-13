@@ -111,7 +111,32 @@ class Server {
                             }
                         }
                     } else if (message[0].equals("getMaze")) {
-                        response = "maze\n" + maze.toString();
+                        response = maze.printMaze();
+                    } else if (message[0].equals("spawn")) {
+                        if (message.length != 4 || message[1].length() != 1) {
+                            response = "incorrect format: spawn <char> <x> <y>";
+                        } else {
+                            try {
+                                response = "confirmed";
+                                int result = maze.addPlayer(message[1].charAt(0), Integer.parseInt(message[2]), Integer.parseInt(message[3]));
+                                switch (result) {
+                                    case 1:
+                                        response = "invalid input: select different name";
+                                        break;
+                                    case 2:
+                                        response = "invalid input: x must be between 0 and " + (maze.getWidth() - 1);
+                                        break;
+                                    case 3:
+                                        response = "invalid input: y must be between 0 and " + (maze.getHeight() - 1);
+                                        break;
+                                    case 4:
+                                        response = "invalid input: select different location";
+                                        break;
+                                }
+                            } catch (NumberFormatException n) {
+                                response = "incorrect format: spawn <char> <x> <y>";
+                            }
+                        }
                     }
 
                     send(write, response);

@@ -3,13 +3,43 @@ import java.io.*;
 
 class Node {
     private Boolean[] walls; //top bottom left right
+    private char[] players;
 
-    public Node() {
+    public Node(int size) {
         walls = new Boolean[4];
 
         for (int i = 0; i < 4; i++) {
             walls[i] = true;
         }
+
+        players = new char[size];
+        for (int i = 0; i < size; i++) {
+            players[i] = 0;
+        }
+    }
+
+    public Boolean addPlayer(char player) {
+        for (int i = 0; i < players.length; i++) {
+            if (players[i] == 0) {
+                players[i] = player;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public Boolean removePlayer(char player) {
+        for (char p : players) {
+            if (p == player) {
+                p = 0;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public char[] getPlayers() {
+        return players;
     }
 
     public void setWall(int i, Boolean val) {
