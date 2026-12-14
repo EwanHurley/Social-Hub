@@ -61,7 +61,7 @@ class Maze {
         return height;
     }
 
-    public int addPlayer(char name, int x, int y) {
+    public synchronized int addPlayer(char name, int x, int y) {
         if (players.contains(name)) return 1;
         if (x < 0 || x >= width) return 2;
         if (y < 0 || y >= height) return 3;
@@ -75,15 +75,33 @@ class Maze {
         }
     }
 
-    public Boolean removePlayer(char name) {
+    public Boolean removePlayer(char name, int x, int y) {
         if (!players.contains(name)) return false;
-        players.remove(name);
-        for (int i = 0; i < height; i++) {
-            for (int j = 0; j < width; j++) {
-                if (maze[i][j].removePlayer(name)) return true;
-            }
+        if (maze[y][x].removePlayer(name)) {
+            players.remove(name);
+            return true;
         }
         return false;
+    }
+
+    public synchronized Boolean movePlayer(char name, int x, int y, String dir) {
+        if (dir.equals("up") && !maze[y][x].getWall(0) && !maze[y - 1][x].isFull()) {
+            removePlayer(name, x, y);
+            addPlayer(name, x, y - 1);
+        } else if (dir.equals("down") && !maze[y][x].getWall(1) && !maze[y + 1][x].isFull()) {
+            removePlayer(name, x, y);
+            addPlayer(name, x, y + 1);
+        } else if (dir.equals("left") && !maze[y][x].getWall(2) && !maze[y][x - 1].isFull()) {
+            removePlayer(name, x, y);
+            addPlayer(name, x - 1, y);
+        } else if (dir.equals("right") && !maze[y][x].getWall(3) && !maze[y][x + 1].isFull()) {
+            removePlayer(name, x, y);
+            addPlayer(name, x + 1, y);
+        } else {
+            return false;
+        }
+        
+        return true;
     }
 
     public void generateMaze() {

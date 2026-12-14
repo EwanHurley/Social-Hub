@@ -29,13 +29,20 @@ class Node {
     }
 
     public Boolean removePlayer(char player) {
-        for (char p : players) {
-            if (p == player) {
-                p = 0;
+        for (int i = 0; i < players.length; i++) {
+            if (players[i] == player) {
+                players[i] = 0;
                 return true;
             }
         }
         return false;
+    }
+
+    public Boolean isFull() {
+        for (char p : players) {
+            if (p == 0) return false;
+        }
+        return true;
     }
 
     public char[] getPlayers() {

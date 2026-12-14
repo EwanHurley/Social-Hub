@@ -43,6 +43,9 @@ class Server {
     static class ClientHandler implements Runnable {
         Socket client;
         int pos;
+        char name = 0;
+        int x = -1;
+        int y = -1;
 
         public ClientHandler(Socket c, int p) {
             client = c;
@@ -52,6 +55,17 @@ class Server {
         private void send(PrintWriter write, String message) {
             write.println(message);
             write.println("end");
+        }
+
+        private Boolean despawn() {
+            if (name != 0) {
+                maze.removePlayer(name, x, y);
+                name = 0;
+                x = -1;
+                y = -1;
+                return true;
+            }
+            return false;
         }
 
         public void run() {
@@ -113,28 +127,63 @@ class Server {
                     } else if (message[0].equals("getMaze")) {
                         response = maze.printMaze();
                     } else if (message[0].equals("spawn")) {
-                        if (message.length != 4 || message[1].length() != 1) {
-                            response = "incorrect format: spawn <char> <x> <y>";
-                        } else {
-                            try {
-                                response = "confirmed";
-                                int result = maze.addPlayer(message[1].charAt(0), Integer.parseInt(message[2]), Integer.parseInt(message[3]));
-                                switch (result) {
-                                    case 1:
-                                        response = "invalid input: select different name";
-                                        break;
-                                    case 2:
-                                        response = "invalid input: x must be between 0 and " + (maze.getWidth() - 1);
-                                        break;
-                                    case 3:
-                                        response = "invalid input: y must be between 0 and " + (maze.getHeight() - 1);
-                                        break;
-                                    case 4:
-                                        response = "invalid input: select different location";
-                                        break;
-                                }
-                            } catch (NumberFormatException n) {
+                        if (name == 0) {
+                            if (message.length != 4 || message[1].length() != 1) {
                                 response = "incorrect format: spawn <char> <x> <y>";
+                            } else {
+                                try {
+                                    int result = maze.addPlayer(message[1].charAt(0), Integer.parseInt(message[2]), Integer.parseInt(message[3]));
+                                    switch (result) {
+                                        case 1:
+                                            response = "invalid input: select different name";
+                                            break;
+                                        case 2:
+                                            response = "invalid input: x must be between 0 and " + (maze.getWidth() - 1);
+                                            break;
+                                        case 3:
+                                            response = "invalid input: y must be between 0 and " + (maze.getHeight() - 1);
+                                            break;
+                                        case 4:
+                                            response = "invalid input: select different location";
+                                            break;
+                                        default:
+                                            response = maze.printMaze();
+                                            name = message[1].charAt(0);
+                                            x = Integer.parseInt(message[2]);
+                                            y = Integer.parseInt(message[3]);
+                                    }
+                                } catch (NumberFormatException n) {
+                                    response = "incorrect format: spawn <char> <x> <y>";
+                                }
+                            }
+                        } else {
+                            response = "invalid command: user has already spawned";
+                        }
+                    } else if (message[0].equals("despawn")) {
+                        response = (despawn()) ? maze.printMaze() : "invalid command: user has not spawned yet";
+                    } else if (message[0].equals("move")) {
+                        if (message.length != 2 || !(message[1].equals("up") || message[1].equals("down") || message[1].equals("left") || message[1].equals("right"))) {
+                            response = "invalid format: move <up, down, left, right>";
+                        } else if (name == 0) {
+                            response = "invalid command: user has not spawned yet";
+                        } else {
+                            if (maze.movePlayer(name, x, y, message[1])) {
+                                response = maze.printMaze();
+                                switch (message[1]) {
+                                    case "up":
+                                        y--;
+                                        break;
+                                    case "down":
+                                        y++;
+                                        break;
+                                    case "left":
+                                        x--;
+                                        break;
+                                    case "right":
+                                        x++;
+                                }
+                            } else {
+                                response = "invalid input";
                             }
                         }
                     }
@@ -144,6 +193,7 @@ class Server {
 
                 System.out.println(users.get(pos) + " disconnected");
                 users.set(pos, null);
+                despawn();
 
                 write.close();
                 read.close();
