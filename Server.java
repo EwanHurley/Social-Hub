@@ -3,9 +3,12 @@ import java.io.*;
 import java.net.*;
 
 class Server {
-    static List<String> users = Collections.synchronizedList(new ArrayList<>());
+    static String[] users;
     static List<String> chat = Collections.synchronizedList(new ArrayList<>());
+    static List<Integer> disconnects = Collections.synchronizedList(new ArrayList<>());
     static Maze maze = new Maze(10, 10);
+    static int queueSize = 0;
+    static int outQueue = 0;
 
     //handles chat and game status
     static class PassiveHandler implements Runnable {
@@ -24,7 +27,7 @@ class Server {
         }
 
         public void run() {
-            while (users.get(pos) != null) {
+            while (users[pos] != null) {
                 if (chatSize < chat.size()) {
                     send(chat.get(chatSize));
                     chatSize++;
@@ -42,14 +45,15 @@ class Server {
 
     static class ClientHandler implements Runnable {
         Socket client;
-        int pos;
+        int pos = -1;
+        int queuePos;
         char name = 0;
         int x = -1;
         int y = -1;
 
-        public ClientHandler(Socket c, int p) {
+        public ClientHandler(Socket c, int q) {
             client = c;
-            pos = p;
+            queuePos = q;
         }
 
         private void send(PrintWriter write, String message) {
@@ -72,23 +76,74 @@ class Server {
             PrintWriter write;
             BufferedReader read;
 
+            int localOutQueue = outQueue;
+            int disPos = 0;
+
             try {
                 String text, response;
 
                 write = new PrintWriter(client.getOutputStream(), true);
                 read = new BufferedReader(new InputStreamReader(client.getInputStream()));
 
+                send(write, "Position in queue: " + queuePos);
+
+                while (pos < 0) {
+                    if ((text = read.readLine()) == null) {
+                        break;
+                    }
+
+                    if (localOutQueue != outQueue) {
+                        localOutQueue++;
+                        queuePos--;
+                        send(write, "Position in queue: " + queuePos);
+                    }
+
+                    if (disPos < disconnects.size()) {
+                        if (queuePos > disconnects.get(disPos)) {
+                            queuePos--;
+                            send(write, "Position in queue: " + queuePos);
+                        }
+
+                        disPos++;
+                    }
+
+                    if (queuePos == 1) {
+                        for (int i = 0; i < users.length; i++) {
+                            if (users[i] == null) {
+                                users[i] = "Player" + (i + 1);
+                                System.out.println(users[i] + " connected");
+                                pos = i;
+                                queueSize--;
+                                outQueue++;
+                                System.out.println("Queue size: " + queueSize);
+                                send(write, "connected");
+                                break;
+                            }
+                        }
+                    }
+
+                    try {
+                        Thread.sleep(100);
+                    } catch (InterruptedException e) {
+                        System.err.println("Error in queue");
+                        break;
+                    }
+                    continue;
+                }
+
                 PassiveHandler handler = new PassiveHandler(write, pos);
                 new Thread(handler).start();
 
                 while((text = read.readLine()) != null) {
-                    System.out.println(users.get(pos) +  " sent: " + text);
+                    if (text == "") continue;
+                    
+                    System.out.println(users[pos] +  " sent: " + text);
                     String[] message = text.split(" ");
                     response = "";
 
                     if (message[0].equals("setName")) {
                         if (message.length == 2) {
-                            users.set(pos, message[1]);
+                            users[pos] = message[1];
                             response = "confirmed";
                         } else {
                             response = "incorrect format: setName <name>";
@@ -99,19 +154,19 @@ class Server {
                             for (int i = 2; i < message.length; i++) {
                                 temp += " " + message[i];
                             }
-                            chat.add(users.get(pos) + ": " + temp);
+                            chat.add(users[pos] + ": " + temp);
                             response = "confirmed";
                         } else {
                             response = "incorrect format: chat <message>";
                         }
                     } else if (message[0].equals("getName")) {
-                        response = users.get(pos);
+                        response = users[pos];
                     } else if (message[0].equals("getNameList")) {
                         int index = 1;
-                        for (int i = 0; i < users.size(); i++) {
-                            if (users.get(i) != null) {
+                        for (int i = 0; i < users.length; i++) {
+                            if (users[i] != null) {
                                 if (index > 1) response += "\n";
-                                response += index + ": " + users.get(i);
+                                response += index + ": " + users[i];
                                 index++;
                             }
                         }
@@ -191,20 +246,48 @@ class Server {
                     send(write, response);
                 }
 
-                System.out.println(users.get(pos) + " disconnected");
-                users.set(pos, null);
-                despawn();
+                if (pos >= 0) {
+                    System.out.println(users[pos] + " disconnected");
+                    users[pos] = null;
+                    despawn();
+                }
 
                 write.close();
                 read.close();
                 client.close();
             } catch (IOException e) {
-                System.err.println("Error connecting to client");
+                System.err.println("Client disconnected from queue at pos: " + queuePos);
+                if (pos < 0) {
+                    queueSize--;
+                    disconnects.add(queuePos);
+                    System.out.println("Queue size: " + queueSize);
+                }
             }
         }
     }
 
     public static void main(String[] args) {
+        if (args.length != 1) {
+            System.out.println("Command line format: java Server <max clients (positive int)>");
+            System.exit(1);
+        } else {
+            try {
+                int maxLength = Integer.parseInt(args[0]);
+                if (maxLength > 0) {
+                    users = new String[maxLength];
+                    for (int i = 0; i < maxLength; i++) {
+                        users[i] = null;
+                    }
+                } else {
+                    System.out.println("Command line format: java Server <max clients (positive int)>");
+                    System.exit(1);
+                }
+            } catch (NumberFormatException n) {
+                System.out.println("Command line format: java Server <max clients (positive int)>");
+                System.exit(1);
+            }
+        }
+
         ServerSocket server = null;
         try {
             server = new ServerSocket(10101);
@@ -216,24 +299,12 @@ class Server {
 
             while (true) {
                 Socket client = server.accept();
-                System.out.println("Connected to client " + client.getRemoteSocketAddress());
+                System.out.println("Connected to client");
 
-                int playerPos = 0;
-                Boolean expand = true;
-                for (int i = 0; i < users.size(); i++) {
-                    if (users.get(i) == null) {
-                        expand = false;
-                        playerPos = i;
-                    }
-                }
-                if (expand) {
-                    playerPos = users.size();
-                    users.add("Player" + (playerPos + 1));
-                } else {
-                    users.set(playerPos, "Player" + (playerPos + 1));
-                }
+                queueSize++;
+                System.out.println("Queue size: " + queueSize);
 
-                ClientHandler handler = new ClientHandler(client, playerPos);
+                ClientHandler handler = new ClientHandler(client, queueSize);
                 new Thread(handler).start();
             }
         } catch (IOException e) {
