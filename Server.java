@@ -3,12 +3,13 @@ import java.io.*;
 import java.net.*;
 
 class Server {
-    static String[] users;
-    static List<String> chat = Collections.synchronizedList(new ArrayList<>());
-    static List<Integer> disconnects = Collections.synchronizedList(new ArrayList<>());
-    static Maze maze = new Maze(10, 10);
-    static int queueSize = 0;
-    static int outQueue = 0;
+    //static variable initialization
+    static String[] users; //array of usernames
+    static List<String> chat = Collections.synchronizedList(new ArrayList<>()); //synchronized ArrayList of chat messages
+    static List<Integer> disconnects = Collections.synchronizedList(new ArrayList<>()); //synchronized ArrayList of queue disconnections
+    static Maze maze = new Maze(10, 10); //maze creation
+    static int queueSize = 0; //the size of the queue
+    static int outQueue = 0; //the number of users who have entered the server from the queue
 
     //handles chat and game status
     static class PassiveHandler implements Runnable {
@@ -16,24 +17,30 @@ class Server {
         int chatSize = chat.size();
         int pos;
 
+        //constructor
+        //PrintWriter w - the PrintWriter for I/O
+        //int p - the position of the player's username
         public PassiveHandler(PrintWriter w, int p) {
             write = w;
             pos = p;
         }
 
+        //sends a message to the client with valid formatting
+        //String message - the message being sent
         private void send(String message) {
             write.println(message);
             write.println("end");
         }
 
+        //runs automatically upon creation
         public void run() {
-            while (users[pos] != null) {
-                if (chatSize < chat.size()) {
+            while (users[pos] != null) { //loops until the user disconnects
+                if (chatSize < chat.size()) { //sends the next unread chat message
                     send(chat.get(chatSize));
                     chatSize++;
                 }
 
-                try {
+                try { //sleeps for 100 ms to prevent CPU overuse
                     Thread.sleep(100);
                 } catch (InterruptedException e) {
                     System.err.println("Error during passive check");
@@ -43,28 +50,84 @@ class Server {
         }
     }
 
+    //handles all client functions
     static class ClientHandler implements Runnable {
-        Socket client;
+        Socket client; //the client socket
+        PrintWriter write; //the output writer
+        BufferedReader read; //the input reader
+
+        //variables for state tracking
         int pos = -1;
         int queuePos;
         char name = 0;
         int x = -1;
         int y = -1;
+        String mode = "menu";
 
+        //command options for each mode
+        String[] mainOptions = {"setName <name>", "chat <input...>", "getName", "getNameList", "getChat", "help", "exit"};
+        String[] menuOptions = {"maze"};
+        String[] mazeOptions = {"getMaze", "spawn <char> <x> <y>", "despawn", "move <up, down, left, right>"};
+
+        //constructor
+        //Socket c - the client socket
+        //int q - the current position in the queue
         public ClientHandler(Socket c, int q) {
             client = c;
             queuePos = q;
+
+            try { //initializes the I/O objects using the client socket
+                write = new PrintWriter(client.getOutputStream(), true);
+                read = new BufferedReader(new InputStreamReader(client.getInputStream()));
+            } catch (IOException e) {
+                System.err.println("Failed to initialize I/O");
+            }
         }
 
-        private void send(PrintWriter write, String message) {
+        //gets a formatted list of valid commands
+        //return String - the formatted list
+        private String printOptions() {
+            String response = "___" + mode + "___\n";
+            int curr = 1;
+
+            if (!mode.equals("menu")) { //if not in menu, option 1 is menu
+                response += "1: menu\n";
+                curr++;
+            } else { //if in menu, first options are all other modes
+                for (String s : menuOptions) {
+                    response += curr + ": " + s + "\n";
+                    curr++;
+                }
+            }
+
+            if (mode.equals("maze")) { //if in maze, add all maze commands
+                for (String s : mazeOptions) {
+                    response += curr + ": " + s + "\n";
+                    curr++;
+                }
+            }
+
+            for (String s : mainOptions) { //add all universal commands to the end
+                response += curr + ": " + s + "\n";
+                curr++;
+            }
+
+            return response.substring(0, response.length() - 1); //returns the formatted string without the final '\n'
+        }
+
+        //sends a formatted message to the client
+        //String message - the message being sent
+        private void send(String message) {
             write.println(message);
             write.println("end");
         }
 
+        //despawns the player from the maze
+        //return Boolean - true on success
         private Boolean despawn() {
-            if (name != 0) {
-                maze.removePlayer(name, x, y);
-                name = 0;
+            if (name != 0) { //checks if the user has already spawned in
+                maze.removePlayer(name, x, y); //removes the player from the maze
+                name = 0; //resets maze state variables
                 x = -1;
                 y = -1;
                 return true;
@@ -72,57 +135,191 @@ class Server {
             return false;
         }
 
-        public void run() {
-            PrintWriter write;
-            BufferedReader read;
+        //checks if an input is a valid main command and returns a response
+        //String[] input - the inputted command
+        //return String - the response being sent back to the client
+        private String mainCommands(String[] input) {
+            String response = "";
 
+            if (input[0].equals("setName")) { //changes the player's username
+                if (input.length == 2) { //verifies the command length
+                    users[pos] = input[1]; //modifies the player's username
+                    response = "confirmed";
+                } else {
+                    response = "incorrect format: setName <name>";
+                }
+            } else if (input[0].equals("chat")) { //sends a message to the chat
+                if (input.length > 1) { //verifies the input length
+                    String temp = input[1]; //saves the message in String format
+                    for (int i = 2; i < input.length; i++) {
+                        temp += " " + input[i];
+                    }
+                    chat.add(users[pos] + ": " + temp); //adds the message to the chat
+                    response = "confirmed";
+                } else {
+                    response = "incorrect format: chat <input...>";
+                }
+            } else if (input[0].equals("getName")) { //gets the player's username
+                response = users[pos];
+            } else if (input[0].equals("getNameList")) { //gets the current player list
+                int index = 1;
+                for (int i = 0; i < users.length; i++) {
+                    if (users[i] != null) { //adds every valid name to the response
+                        if (index > 1) response += "\n";
+                        response += index + ": " + users[i];
+                        index++;
+                    }
+                }
+            } else if (input[0].equals("getChat")) { //gets the whole chat
+                if (chat.size() == 0) { //checks for valid chat to output
+                    response = "chat is empty";
+                } else {
+                    response = chat.get(0);
+                    for (int i = 1; i < chat.size(); i++) {
+                        response += "\n" + chat.get(i); //adds the whole chat to response
+                    }
+                }
+            } else if (input[0].equals("help")) { //gets all valid commands
+                response = printOptions();
+            }
+
+            return response;
+        }
+
+        //checks if an input is a valid maze command and returns a response
+        //String[] input - the inputted command
+        //return String - the response being sent back to the client
+        private String mazeCommands(String[] input) {
+            String response = "";
+
+            if (input[0].equals("getMaze")) { //gets the maze
+                response = maze.printMaze();
+            } else if (input[0].equals("spawn")) { //spawns the player into the maze
+                if (name == 0) { //checks if the user has already spawned in
+                    if (input.length != 4 || input[1].length() != 1) { //verifies input length
+                        response = "incorrect format: spawn <char> <x> <y>";
+                    } else {
+                        try {
+                            int result = maze.addPlayer(input[1].charAt(0), Integer.parseInt(input[2]), Integer.parseInt(input[3])); //attempts to add the player to the maze
+                            switch (result) {
+                                case 1: //error 1: name already taken
+                                    response = "invalid input: select different name";
+                                    break;
+                                case 2: //error 2: x out of bounds
+                                    response = "invalid input: x must be between 0 and " + (maze.getWidth() - 1);
+                                    break;
+                                case 3: //error 3: y out of bounds
+                                    response = "invalid input: y must be between 0 and " + (maze.getHeight() - 1);
+                                    break;
+                                case 4: //error 4: location is full
+                                    response = "invalid input: select different location";
+                                    break;
+                                default: //success
+                                    response = maze.printMaze(); //returns the maze with the player
+                                    name = input[1].charAt(0); //saves state information
+                                    x = Integer.parseInt(input[2]);
+                                    y = Integer.parseInt(input[3]);
+                            }
+                        } catch (NumberFormatException n) { //catches invalid number input
+                            response = "incorrect format: spawn <char> <x> <y>";
+                        }
+                    }
+                } else {
+                    response = "invalid command: user has already spawned";
+                }
+            } else if (input[0].equals("despawn")) { //removes the player from the maze
+                response = (despawn()) ? maze.printMaze() : "invalid command: user has not spawned yet";
+            } else if (input[0].equals("move")) { //moves the player in a direction
+                if (input.length != 2 || !(input[1].equals("up") || input[1].equals("down") || input[1].equals("left") || input[1].equals("right"))) {
+                    response = "invalid format: move <up, down, left, right>"; //verifies command
+                } else if (name == 0) { //checks if user has spawned in
+                    response = "invalid command: user has not spawned yet";
+                } else {
+                    if (maze.movePlayer(name, x, y, input[1])) { //attempts to move the player
+                        response = maze.printMaze(); //returns the updated maze
+                        switch (input[1]) { //updates player position
+                            case "up":
+                                y--;
+                                break;
+                            case "down":
+                                y++;
+                                break;
+                            case "left":
+                                x--;
+                                break;
+                            case "right":
+                                x++;
+                        }
+                    } else {
+                        response = "invalid input";
+                    }
+                }
+            }
+
+            return response;
+        }
+
+        //checks if an input is a valid mode command and returns a response
+        //String[] input - the inputted command
+        //return String - the response being sent back to the client
+        private String modeCommands(String[] input) {
+            String response = "";
+
+            if (!mode.equals("menu") && input[0].equals("menu")) { //returns the player to the main menu
+                if (mode.equals("maze")) despawn(); //despawns the player if in the maze
+                mode = "menu";
+                response = printOptions(); //returns the menu commands
+            } else if (input[0].equals("maze") && mode.equals("menu")) { //sends the player to the maze
+                mode = "maze";
+                response = printOptions(); //returns the maze commands
+            }
+
+            return response;
+        }
+
+        //places the player into the queue until a spot is available
+        private void handleQueue() {
             int localOutQueue = outQueue;
-            int disPos = 0;
+            int disPos = 0; 
 
             try {
-                String text, response;
+                send("Position in queue: " + queuePos); //send the queue position to the client
 
-                write = new PrintWriter(client.getOutputStream(), true);
-                read = new BufferedReader(new InputStreamReader(client.getInputStream()));
+                while (pos < 0) { //loops until the user exits the queue
+                    if (read.readLine() == null) break; //exits if the user disconnects
 
-                send(write, "Position in queue: " + queuePos);
-
-                while (pos < 0) {
-                    if ((text = read.readLine()) == null) {
-                        break;
-                    }
-
-                    if (localOutQueue != outQueue) {
+                    if (localOutQueue != outQueue) { //updates the player queue position
                         localOutQueue++;
                         queuePos--;
-                        send(write, "Position in queue: " + queuePos);
+                        send("Position in queue: " + queuePos); //sends the updated queue position to the client
                     }
 
-                    if (disPos < disconnects.size()) {
-                        if (queuePos > disconnects.get(disPos)) {
+                    if (disPos < disconnects.size()) { //checks for client disconnects
+                        if (queuePos > disconnects.get(disPos)) { //if a client disconnected from a smaller position, update position
                             queuePos--;
-                            send(write, "Position in queue: " + queuePos);
+                            send("Position in queue: " + queuePos);
                         }
 
                         disPos++;
                     }
 
-                    if (queuePos == 1) {
+                    if (queuePos == 1) { //checks if the client is first in line
                         for (int i = 0; i < users.length; i++) {
-                            if (users[i] == null) {
-                                users[i] = "Player" + (i + 1);
-                                System.out.println(users[i] + " connected");
-                                pos = i;
-                                queueSize--;
-                                outQueue++;
-                                System.out.println("Queue size: " + queueSize);
-                                send(write, "connected");
+                            if (users[i] == null) { //searches for an open position in the server
+                                users[i] = "Player" + (i + 1); //sets default username
+                                System.out.println(users[i] + " connected"); //prints connect message to the server
+                                pos = i; //sets player position
+                                queueSize--; //updates the queue size
+                                outQueue++; //updates the out queue
+                                System.out.println("Queue size: " + queueSize); //prints the queue size to the server
+                                send("connected"); //sends connect message to the client
+                                send(printOptions()); //sends menu commands to the client
                                 break;
                             }
                         }
                     }
 
-                    try {
+                    try { //sleeps for 100 ms to prevent CPU overuse
                         Thread.sleep(100);
                     } catch (InterruptedException e) {
                         System.err.println("Error in queue");
@@ -130,132 +327,7 @@ class Server {
                     }
                     continue;
                 }
-
-                PassiveHandler handler = new PassiveHandler(write, pos);
-                new Thread(handler).start();
-
-                while((text = read.readLine()) != null) {
-                    if (text == "") continue;
-                    
-                    System.out.println(users[pos] +  " sent: " + text);
-                    String[] message = text.split(" ");
-                    response = "";
-
-                    if (message[0].equals("setName")) {
-                        if (message.length == 2) {
-                            users[pos] = message[1];
-                            response = "confirmed";
-                        } else {
-                            response = "incorrect format: setName <name>";
-                        }
-                    } else if (message[0].equals("chat")) {
-                        if (message.length > 1) {
-                            String temp = message[1];
-                            for (int i = 2; i < message.length; i++) {
-                                temp += " " + message[i];
-                            }
-                            chat.add(users[pos] + ": " + temp);
-                            response = "confirmed";
-                        } else {
-                            response = "incorrect format: chat <message>";
-                        }
-                    } else if (message[0].equals("getName")) {
-                        response = users[pos];
-                    } else if (message[0].equals("getNameList")) {
-                        int index = 1;
-                        for (int i = 0; i < users.length; i++) {
-                            if (users[i] != null) {
-                                if (index > 1) response += "\n";
-                                response += index + ": " + users[i];
-                                index++;
-                            }
-                        }
-                    } else if (message[0].equals("getChat")) {
-                        if (chat.size() == 0) {
-                            response = "chat is empty";
-                        } else {
-                            response = chat.get(0);
-                            for (int i = 1; i < chat.size(); i++) {
-                                response += "\n" + chat.get(i);
-                            }
-                        }
-                    } else if (message[0].equals("getMaze")) {
-                        response = maze.printMaze();
-                    } else if (message[0].equals("spawn")) {
-                        if (name == 0) {
-                            if (message.length != 4 || message[1].length() != 1) {
-                                response = "incorrect format: spawn <char> <x> <y>";
-                            } else {
-                                try {
-                                    int result = maze.addPlayer(message[1].charAt(0), Integer.parseInt(message[2]), Integer.parseInt(message[3]));
-                                    switch (result) {
-                                        case 1:
-                                            response = "invalid input: select different name";
-                                            break;
-                                        case 2:
-                                            response = "invalid input: x must be between 0 and " + (maze.getWidth() - 1);
-                                            break;
-                                        case 3:
-                                            response = "invalid input: y must be between 0 and " + (maze.getHeight() - 1);
-                                            break;
-                                        case 4:
-                                            response = "invalid input: select different location";
-                                            break;
-                                        default:
-                                            response = maze.printMaze();
-                                            name = message[1].charAt(0);
-                                            x = Integer.parseInt(message[2]);
-                                            y = Integer.parseInt(message[3]);
-                                    }
-                                } catch (NumberFormatException n) {
-                                    response = "incorrect format: spawn <char> <x> <y>";
-                                }
-                            }
-                        } else {
-                            response = "invalid command: user has already spawned";
-                        }
-                    } else if (message[0].equals("despawn")) {
-                        response = (despawn()) ? maze.printMaze() : "invalid command: user has not spawned yet";
-                    } else if (message[0].equals("move")) {
-                        if (message.length != 2 || !(message[1].equals("up") || message[1].equals("down") || message[1].equals("left") || message[1].equals("right"))) {
-                            response = "invalid format: move <up, down, left, right>";
-                        } else if (name == 0) {
-                            response = "invalid command: user has not spawned yet";
-                        } else {
-                            if (maze.movePlayer(name, x, y, message[1])) {
-                                response = maze.printMaze();
-                                switch (message[1]) {
-                                    case "up":
-                                        y--;
-                                        break;
-                                    case "down":
-                                        y++;
-                                        break;
-                                    case "left":
-                                        x--;
-                                        break;
-                                    case "right":
-                                        x++;
-                                }
-                            } else {
-                                response = "invalid input";
-                            }
-                        }
-                    }
-
-                    send(write, response);
-                }
-
-                if (pos >= 0) {
-                    System.out.println(users[pos] + " disconnected");
-                    users[pos] = null;
-                    despawn();
-                }
-
-                write.close();
-                read.close();
-                client.close();
-            } catch (IOException e) {
+            } catch (IOException e) { //catches queue disconnects
                 System.err.println("Client disconnected from queue at pos: " + queuePos);
                 if (pos < 0) {
                     queueSize--;
@@ -264,53 +336,105 @@ class Server {
                 }
             }
         }
+
+        //automatically runs on start
+        public void run() {
+            try {
+                String text, response;
+
+                handleQueue(); //send the client into the queue
+
+                PassiveHandler handler = new PassiveHandler(write, pos); //create passive thread once connected to server
+                new Thread(handler).start();
+
+                while((text = read.readLine()) != null) { //loops until client disconnect
+                    if (text == "") continue; //ignores empty inputs
+                    
+                    System.out.println(users[pos] +  " sent: " + text); //prints the client input to the server
+                    String[] message = text.split(" "); //splits the input into words
+
+                    response = mainCommands(message); //checks the main commands
+
+                    if (response.equals("")) response = modeCommands(message); //checks the mode commands
+
+                    if (response.equals("")) {
+                        if (mode.equals("maze")) response = mazeCommands(message); //checks the maze commands
+                    }
+
+                    send(response); //send the response to the client
+                }
+
+                if (pos >= 0) { //removes username and despawns player
+                    System.out.println(users[pos] + " disconnected");
+                    users[pos] = null;
+                    despawn();
+                }
+
+                //close I/O and socket
+                write.close();
+                read.close();
+                client.close();
+            } catch (IOException e) { //catch I/O exception
+                if (pos > -1) { //removes username and despawns player
+                    System.err.println("Failed to read from " + users[pos]);
+                    users[pos] = null;
+                    despawn();
+                }
+
+                //close I/O and socket
+                write.close();
+                read.close();
+                client.close();
+            }
+        }
     }
 
     public static void main(String[] args) {
-        if (args.length != 1) {
+        if (args.length != 1) { //checks for valid CLA length
             System.out.println("Command line format: java Server <max clients (positive int)>");
             System.exit(1);
         } else {
             try {
                 int maxLength = Integer.parseInt(args[0]);
-                if (maxLength > 0) {
-                    users = new String[maxLength];
+                if (maxLength > 0) { //checks if the max length is a valid number
+                    users = new String[maxLength]; //initializes the username array
                     for (int i = 0; i < maxLength; i++) {
-                        users[i] = null;
+                        users[i] = null; //sets all usernames to null
                     }
                 } else {
                     System.out.println("Command line format: java Server <max clients (positive int)>");
                     System.exit(1);
                 }
-            } catch (NumberFormatException n) {
+            } catch (NumberFormatException n) { //catches invalid number inputs
                 System.out.println("Command line format: java Server <max clients (positive int)>");
                 System.exit(1);
             }
         }
 
-        ServerSocket server = null;
+        ServerSocket server = null; //initialize the server socket
+
         try {
-            server = new ServerSocket(10101);
-            server.setReuseAddress(true);
+            server = new ServerSocket(10101); //sets the port to 10101 (temporary)
+            server.setReuseAddress(true); //prevents the server from being unable to connect to port
             System.out.println("Starting server");
 
-            maze.generateMaze();
+            maze.generateMaze(); //generates the maze
             System.out.println(maze.printMaze());
 
-            while (true) {
-                Socket client = server.accept();
+            while (true) { //loops until the server closes
+                Socket client = server.accept(); //listens for client connection
                 System.out.println("Connected to client");
 
-                queueSize++;
+                queueSize++; //update the queue size
                 System.out.println("Queue size: " + queueSize);
 
-                ClientHandler handler = new ClientHandler(client, queueSize);
+                ClientHandler handler = new ClientHandler(client, queueSize); //creates a thread to handle the client
                 new Thread(handler).start();
             }
         } catch (IOException e) {
             System.err.println("Server failed to start");
             System.exit(1);
-        } finally {
+        } finally { //closes the server upon exit
             if (server != null) {
                 try {
                     server.close();
