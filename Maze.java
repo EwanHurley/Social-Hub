@@ -6,11 +6,14 @@ class Maze {
         UP, DOWN, LEFT, RIGHT
     }
 
-    Node[][] maze;
+    Node[][] maze; //2D array of nodes
     int width, height;
-    Random rand = new Random();
-    Set<Character> players = new HashSet<>();
+    Random rand = new Random(); //define random
+    Set<Character> players = new HashSet<>(); //set of all players in the maze
 
+    //constructor
+    //int w - width
+    //int h - height
     public Maze(int w, int h) {
         maze = new Node[h][w];
         width = w;
@@ -18,83 +21,72 @@ class Maze {
 
         for (int i = 0; i < height; i++) {
             for (int j = 0; j < width; j++) {
-                maze[i][j] = new Node(2);
+                maze[i][j] = new Node(2); //initialize all nodes to hold 2 players
             }
         }
     }
 
-    public Maze(String copy) {
-        String[] nodes = copy.split(" ");
-
-        width = Integer.parseInt(nodes[0]);
-        height = Integer.parseInt(nodes[1]);
-
-        maze = new Node[height][width];
-
-        for (int i = 0; i < height; i++) {
-            for (int j = 0; j < width; j++) {
-                maze[i][j] = new Node(2);
-            }
-        }
-
-        int x = 0;
-        int y = 0;
-
-        for (int i = 2; i < nodes.length; i++) {
-            if (i == height * width + 2) break;
-
-            maze[y][x].setWalls(nodes[i]);
-            x++;
-
-            if (x == width) {
-                x = 0;
-                y++;
-            }
-        }
-    }
-
+    //gets the width
+    //return int - width
     public int getWidth() {
         return width;
     }
 
+    //gets the height
+    //return int - height
     public int getHeight() {
         return height;
     }
 
+    //attempts to add a player to the maze (thread safe)
+    //char name - player name
+    //int x - player x
+    //int y - player y
+    //return int - number corresponding to results
     public synchronized int addPlayer(char name, int x, int y) {
-        if (players.contains(name)) return 1;
-        if (x < 0 || x >= width) return 2;
-        if (y < 0 || y >= height) return 3;
+        if (players.contains(name)) return 1; //returns 1 if name already in use
+        if (x < 0 || x >= width) return 2; //returns 2 if x is invalid
+        if (y < 0 || y >= height) return 3; //returns 3 if y is invalid
 
-        Boolean result = maze[y][x].addPlayer(name);
-        if (result) {
-            players.add(name);
+        if (maze[y][x].addPlayer(name)) { //adds the player to the node
+            players.add(name); //adds player to set upon success and returns 0
             return 0;
         } else {
-            return 4;
+            return 4; //returns 4 if node is full
         }
     }
 
+    //attempts to remove a player from a node
+    //char name - player name
+    //int x - player x
+    //int y - player y
+    //return int - number corresponding to results
     public Boolean removePlayer(char name, int x, int y) {
-        if (!players.contains(name)) return false;
-        if (maze[y][x].removePlayer(name)) {
-            players.remove(name);
+        if (!players.contains(name)) return false; //return false if player isn't in maze
+        if (maze[y][x].removePlayer(name)) { //remove player from node
+            players.remove(name); //remove player from set upon success and return true
             return true;
         }
         return false;
     }
 
+    //attempts to move a player in a direction (thread safe)
+    //char name - player name
+    //int x - player x
+    //int y - player y
+    //String dir - direction
+    //return Boolean - results
     public synchronized Boolean movePlayer(char name, int x, int y, String dir) {
-        if (dir.equals("up") && !maze[y][x].getWall(0) && !maze[y - 1][x].isFull()) {
+        if (dir.equals("up") && !maze[y][x].getWall(0) && !maze[y - 1][x].isFull()) { //checks if up possible
             removePlayer(name, x, y);
             addPlayer(name, x, y - 1);
-        } else if (dir.equals("down") && !maze[y][x].getWall(1) && !maze[y + 1][x].isFull()) {
+        } else if (dir.equals("down") && !maze[y][x].getWall(1) && !maze[y + 1][x].isFull()) { //checks if down possible
             removePlayer(name, x, y);
             addPlayer(name, x, y + 1);
-        } else if (dir.equals("left") && !maze[y][x].getWall(2) && !maze[y][x - 1].isFull()) {
+        } else if (dir.equals("left") && !maze[y][x].getWall(2) && !maze[y][x - 1].isFull()) { //checks if left possible
             removePlayer(name, x, y);
             addPlayer(name, x - 1, y);
-        } else if (dir.equals("right") && !maze[y][x].getWall(3) && !maze[y][x + 1].isFull()) {
+        } else if (dir.equals("right") && !maze[y][x].getWall(3) && !maze[y][x + 1].isFull()) { //checks if right possible
             removePlayer(name, x, y);
             addPlayer(name, x + 1, y);
         } else {
@@ -104,27 +96,25 @@ class Maze {
         return true;
     }
 
+    //generates the maze using a helper function
     public void generateMaze() {
         for (int i = 0; i < height; i++) {
             for (int j = 0; j < width; j++) {
-                maze[i][j].reset();
+                maze[i][j].reset(); //resets the maze
             }
         }
 
-        Direction init;
-        if (rand.nextInt(2) == 0) {
-            init = Direction.DOWN;
-        } else {
-            init = Direction.RIGHT;
-        }
-
-        genMazeHelper(0, 0, init);
+        genMazeHelper(0, 0, Direction.DOWN); //calls recursive method
     }
 
+    //recursive helper function for generating the maze
+    //int x - the x position
+    //int y - the y position
+    //Direction dir - the direction that the previous call moved in
     private void genMazeHelper(int x, int y, Direction dir) {
-        if (maze[y][x].hasGap()) return;
+        if (maze[y][x].hasGap()) return; //ends current branch's search if it collides with a path
 
-        if (x != 0 || y != 0) {
+        if (x != 0 || y != 0) { //sets walls on all calls except the initial call
             switch (dir) {
                 case UP:
                     maze[y+1][x].setWall(0, false);
@@ -145,9 +135,9 @@ class Maze {
             }
         }
 
-        Direction[] moves = {Direction.UP, Direction.DOWN, Direction.LEFT, Direction.RIGHT};
+        Direction[] moves = {Direction.UP, Direction.DOWN, Direction.LEFT, Direction.RIGHT}; //array of possible moves
 
-        for (int i = 0; i < 10; i++) { //shuffle
+        for (int i = 0; i < 10; i++) { //shuffle 10 times
             int m1 = rand.nextInt(4);
             int m2 = rand.nextInt(4);
 
@@ -155,12 +145,12 @@ class Maze {
                 m2 = rand.nextInt(4);
             }
 
-            Direction temp = moves[m1];
+            Direction temp = moves[m1]; //randomly swap 2 positions in the array
             moves[m1] = moves[m2];
             moves[m2] = temp;
         }
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 4; i++) { //recursively attempt to move in all 4 directions
             if (moves[i] == Direction.UP && y > 0) {
                 genMazeHelper(x, y - 1, moves[i]);
             } else if (moves[i] == Direction.DOWN && y < height - 1) {
@@ -173,52 +163,40 @@ class Maze {
         }
     }
 
+    //gets the maze in String format
+    //return String - the String format
     public String printMaze() {
         String ret = "";
-        String[] rows = new String[(2 * height) + 1];
+        String[] rows = new String[(2 * height) + 1]; //Array of Strings for each row of the output
 
-        for (int i = 0; i < rows.length; i++) {
+        for (int i = 0; i < rows.length; i++) { //set up top wall
             rows[i] = "##";
         }
 
-        for (int i = 0; i < (4 * width); i++) {
+        for (int i = 0; i < (4 * width); i++) { //set up left wall
             rows[0] += "#";
         }
 
-        for (int i = 0; i < height; i++) {
+        for (int i = 0; i < height; i++) { //get every node
             for (int j = 0; j < width; j++) {
-                char[] players = maze[i][j].getPlayers();
+                char[] players = maze[i][j].getPlayers(); //gets the player list from the node
 
                 for (char p : players) {
-                    if (p == 0) {
+                    if (p == 0) { //add players to the Strings
                         rows[(2 * i) + 1] += " ";
                     } else {
                         rows[(2 * i) + 1] += p;
                     }
                 }
 
-                rows[(2 * i) + 1] += (maze[i][j].getWall(3)) ? "##" : "  ";
-                rows[(2 * i) + 2] += (maze[i][j].getWall(1)) ? "##" : "  ";
-                rows[(2 * i) + 2] += "##";
+                rows[(2 * i) + 1] += (maze[i][j].getWall(3)) ? "##" : "  "; //add right walls
+                rows[(2 * i) + 2] += (maze[i][j].getWall(1)) ? "##" : "  "; //add bottom walls
+                rows[(2 * i) + 2] += "##"; //bottom-right corners
             }
         }
 
-        for (String row : rows) {
+        for (String row : rows) { //add each String to the results
             ret += row + "\n";
-        }
-
-        return ret;
-    }
-
-    public String toString() {
-        String ret = "";
-
-        ret += width + " " + height + " ";
-
-        for (int i = 0; i < height; i++) {
-            for (int j = 0; j < width; j++) {
-                ret += maze[i][j].toString() + " ";
-            }
         }
 
         return ret;

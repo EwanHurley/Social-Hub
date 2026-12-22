@@ -277,16 +277,40 @@ class Server {
             return response;
         }
 
+        //attempts to join the game
+        //return Boolean - true on success
+        private Boolean attemptJoin() {
+            if (queuePos == 1) {
+                for (int i = 0; i < users.length; i++) {
+                    if (users[i] == null) { //searches for an open position in the server
+                        users[i] = "Player" + (i + 1); //sets default username
+                        System.out.println(users[i] + " connected"); //prints connect message to the server
+                        pos = i; //sets player position
+                        queueSize--; //updates the queue size
+                        outQueue++; //updates the out queue
+                        System.out.println("Queue size: " + queueSize); //prints the queue size to the server
+                        send("connected"); //sends connect message to the client
+                        send(printOptions()); //sends menu commands to the client
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         //places the player into the queue until a spot is available
-        private void handleQueue() {
+        private Boolean handleQueue() {
             int localOutQueue = outQueue;
             int disPos = 0; 
 
             try {
+                if (attemptJoin()) return true; //initial join attempt
+
                 send("Position in queue: " + queuePos); //send the queue position to the client
 
                 while (pos < 0) { //loops until the user exits the queue
-                    if (read.readLine() == null) break; //exits if the user disconnects
+                    if (read.readLine() == null) return false; //exits if the user disconnects
 
                     if (localOutQueue != outQueue) { //updates the player queue position
                         localOutQueue++;
@@ -303,21 +327,7 @@ class Server {
                         disPos++;
                     }
 
-                    if (queuePos == 1) { //checks if the client is first in line
-                        for (int i = 0; i < users.length; i++) {
-                            if (users[i] == null) { //searches for an open position in the server
-                                users[i] = "Player" + (i + 1); //sets default username
-                                System.out.println(users[i] + " connected"); //prints connect message to the server
-                                pos = i; //sets player position
-                                queueSize--; //updates the queue size
-                                outQueue++; //updates the out queue
-                                System.out.println("Queue size: " + queueSize); //prints the queue size to the server
-                                send("connected"); //sends connect message to the client
-                                send(printOptions()); //sends menu commands to the client
-                                break;
-                            }
-                        }
-                    }
+                    if (attemptJoin()) return true; //attempt to join the game
 
                     try { //sleeps for 100 ms to prevent CPU overuse
                         Thread.sleep(100);
@@ -325,7 +335,6 @@ class Server {
                         System.err.println("Error in queue");
                         break;
                     }
-                    continue;
                 }
             } catch (IOException e) { //catches queue disconnects
                 System.err.println("Client disconnected from queue at pos: " + queuePos);
@@ -335,6 +344,8 @@ class Server {
                     System.out.println("Queue size: " + queueSize);
                 }
             }
+
+            return false;
         }
 
         //automatically runs on start
@@ -342,10 +353,10 @@ class Server {
             try {
                 String text, response;
 
-                handleQueue(); //send the client into the queue
-
-                PassiveHandler handler = new PassiveHandler(write, pos); //create passive thread once connected to server
-                new Thread(handler).start();
+                if (handleQueue()) { //send the client into the queue
+                    PassiveHandler handler = new PassiveHandler(write, pos); //create passive thread once connected to server
+                    new Thread(handler).start();
+                }
 
                 while((text = read.readLine()) != null) { //loops until client disconnect
                     if (text == "") continue; //ignores empty inputs
@@ -380,11 +391,6 @@ class Server {
                     users[pos] = null;
                     despawn();
                 }
-
-                //close I/O and socket
-                write.close();
-                read.close();
-                client.close();
             }
         }
     }

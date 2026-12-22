@@ -43,10 +43,13 @@ class Game {
         public void run() {
             while (connected) { //loops until disconnect
                 message = recv(); //recieves data
-                if (!message.equals("\n")) System.out.print(message); //prints non-empty messages
+
                 if (queue && message.equals("connected\n")) { //exits the queue
                     queue = false;
+                    continue;
                 }
+
+                if (!message.equals("\n")) System.out.print(message); //prints non-empty messages
             }
         }
     }
@@ -71,12 +74,16 @@ class Game {
                 if (queue) { //sleeps for 100 ms if in queue
                     try {
                         Thread.sleep(100);
-                    } catch (InterruptedException n) {
+                    } catch (InterruptedException e) {
                         System.err.println("Error waiting in queue");
                         System.exit(1);
                     }
                 } else { //accepts user input if out of queue
-                    input = scan.nextLine();
+                    try {
+                        input = scan.nextLine();
+                    } catch (NoSuchElementException n) {
+                        break;
+                    }
                 }
 
                 write.println(input); //write the input to the server and flush the buffer
