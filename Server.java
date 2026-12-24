@@ -5,9 +5,9 @@ import java.net.*;
 class Server {
     //static variable initialization
     static String[] users; //array of usernames
-    static String[] tBoards;
-    static int[] tTurns;
-    static char[] names;
+    static String[] tBoards; //array of TicTacToe board names
+    static int[] tTurns; //array of TicTacToe turns
+    static char[] names; //array of names for games
     static List<String> chat = Collections.synchronizedList(new ArrayList<>()); //synchronized ArrayList of chat messages
     static List<Integer> disconnects = Collections.synchronizedList(new ArrayList<>()); //synchronized ArrayList of queue disconnections
     static Map<String, TicTacToe> boards = Collections.synchronizedMap(new HashMap<>()); //synchronized Map of TicTacToe boards with names
@@ -44,16 +44,50 @@ class Server {
                     chatSize++;
                 }
 
-                try {
-                    if (tBoards[pos] != null && tTurns[pos] < boards.get(tBoards[pos]).turn) {
-                        if ((names[pos] == 'X' && boards.get(tBoards[pos]).turn % 2 == 0) || (names[pos] == 'O' && boards.get(tBoards[pos]).turn % 2 == 1)) {
-                            send("Your turn: \n" + boards.get(tBoards[pos]).toString());
+                try { //handles TicTacToe updates
+                    if (tBoards[pos] != null && tTurns[pos] < boards.get(tBoards[pos]).getTurn()) { //checks if the game has updated
+                        String status;
+                        char win = boards.get(tBoards[pos]).checkWin();
+                        Boolean full = boards.get(tBoards[pos]).checkFull();
+
+                        if (win == names[pos]) { //set game status
+                            status = "You win: \n";
+                        } else if (win != ' ' && win != names[pos]) {
+                            status = "You lose: \n";
+                        } else if (full) {
+                            status = "Draw: \n";
+                        } else if ((names[pos] == 'X' && boards.get(tBoards[pos]).getTurn() % 2 == 0) || (names[pos] == 'O' && boards.get(tBoards[pos]).getTurn() % 2 == 1)) {
+                            status = "Your turn: \n";
                         } else {
-                            send("Opponent's turn: \n" + boards.get(tBoards[pos]).toString());
+                            status = "Opponent's turn: \n";
                         }
-                        tTurns[pos]++;
+                        send(status + boards.get(tBoards[pos]).toString()); //send game status followed by game state
+
+                        tTurns[pos]++; //update turn
+                        
+                        if (win != ' ' || full) { //check for win condition or draw
+                            String temp = tBoards[pos];
+
+                            //reset data
+                            tBoards[pos] = null;
+                            tTurns[pos] = -1;
+                            names[pos] = 0;
+
+                            try { //sleeps for 100 ms to allow both players to reset data
+                                Thread.sleep(100);
+                            } catch (InterruptedException e) {
+                                System.err.println("Error during passive check");
+                                break;
+                            }
+
+                            boards.remove(temp); //remove board from map
+                        }
                     }
-                } catch (NullPointerException p) {}
+                } catch (NullPointerException p) { //check for opponent disconnect
+                    tBoards[pos] = null; //reset data
+                    tTurns[pos] = -1;
+                    names[pos] = 0;
+                }
 
                 try { //sleeps for 100 ms to prevent CPU overuse
                     Thread.sleep(100);
@@ -123,11 +157,11 @@ class Server {
             }
 
             if (mode.equals("TicTacToe")) { //if in TicTacToe, add all TicTacToe commands
-                if (tBoards[pos] != null && boards.get(tBoards[pos]).turn >= 0) {
+                if (tBoards[pos] != null && boards.get(tBoards[pos]).turn >= 0) { //in game
                     response += curr + ": place <location (1-9)>\n";
                     curr++;
                 } else {
-                    for (String s : ticTacToeOptions) {
+                    for (String s : ticTacToeOptions) { //out of game
                         response += curr + ": " + s + "\n";
                         curr++;
                     }
@@ -286,57 +320,66 @@ class Server {
             return response;
         }
 
+        //checks if an input is a valid TicTacToe command and returns a response
+        //String[] input - the inputted command
+        //return String - the response being sent back to the client
         private String ticTacToeCommands(String[] input) {
             String response = "";
 
             try {
-                if (input[0].equals("getBoards")) {
+                if (input[0].equals("getBoards")) { //gets a list of all board names
                     int curr = 1;
-                    for (String n : boards.keySet()) {
+                    for (String n : boards.keySet()) { //add each key to the response
                         response += curr + ": " + n + "\n";
                         curr++;
                     }
                     
-                    response = response.substring(0, response.length() - 1);
-                } else if (input[0].equals("makeBoard")) {
-                    if (input.length != 2) {
-                        response = "Invalid format: makeBoard <name>";
+                    if (response.length() > 0) {
+                        response = response.substring(0, response.length() - 1); //cut out final new line
                     } else {
-                        if (tBoards[pos] != null && names[pos] == 'X') boards.remove(tBoards[pos]);
-                        boards.put(input[1], new TicTacToe());
-                        tBoards[pos] = input[1];
-                        names[pos] = 'X';
-                        response = tBoards[pos] + ": \n" + boards.get(input[1]).toString();
+                        response = "Board list empty";
                     }
-                } else if (input[0].equals("joinBoard")) {
-                    if (input.length != 2) {
+                } else if (input[0].equals("makeBoard")) { //adds a board to the map
+                    if (input.length != 2) { //validate input length
+                        response = "Invalid format: makeBoard <name>";
+                    } else if (boards.containsKey(input[1])) { //checks if game already exists
+                        response = "Invalid input: game already exists";
+                    } else {
+                        if (tBoards[pos] != null && names[pos] == 'X') boards.remove(tBoards[pos]); //delete board if already in one
+                        boards.put(input[1], new TicTacToe()); //add board to map
+                        tBoards[pos] = input[1]; //update values
+                        names[pos] = 'X';
+                        response = "confirmed";
+                    }
+                } else if (input[0].equals("joinBoard")) { //joins an existing board
+                    if (input.length != 2) { //validates input length
                         response = "Invalid format: joinBoard <name>";
-                    } else if (boards.get(input[1]) == null) {
+                    } else if (!boards.containsKey(input[1])) { //checks if board exists
                         response = "Invalid input: board does not exist";
-                    } else if (boards.get(input[1]).turn >= 0) {
+                    } else if (boards.get(input[1]).turn >= 0) { //checks if board is full
                         response = "Invalid input: board is full";
                     } else {
-                        if (tBoards[pos] != null && names[pos] == 'X') boards.remove(tBoards[pos]);
-                        boards.get(input[1]).turn = 0;
-                        tBoards[pos] = input[1];
+                        if (tBoards[pos] != null && names[pos] == 'X') boards.remove(tBoards[pos]); //removes board if already in one
+                        boards.get(input[1]).setTurn(0); //start board
+                        tBoards[pos] = input[1]; //update values
                         names[pos] = 'O';
                     }
-                } else if (tBoards[pos] != null && boards.get(tBoards[pos]).turn >= 0 && input[0].equals("place")) {
-                    if (input.length != 2) {
+                } else if (tBoards[pos] != null && boards.get(tBoards[pos]).turn >= 0 && input[0].equals("place")) { //places an X or O on the board
+                    if (input.length != 2) { //validates input length
                         response = "Invalid format: place <location (1-9)>";
-                    } else if ((names[pos] == 'X' && boards.get(tBoards[pos]).turn % 2 == 1) || (names[pos] == 'O' && boards.get(tBoards[pos]).turn % 2 == 0)) {
+                    } else if ((names[pos] == 'X' && boards.get(tBoards[pos]).turn % 2 == 1) || (names[pos] == 'O' && boards.get(tBoards[pos]).turn % 2 == 0)) { //checks player turn
                         response = "Invalid input: not your turn";
                     } else {
                         try {
-                            if (!boards.get(tBoards[pos]).addPiece(names[pos], Integer.parseInt(input[1]) - 1)) {
+                            if (!boards.get(tBoards[pos]).addPiece(names[pos], Integer.parseInt(input[1]) - 1)) { //checks if location is valid
                                 response = "Invalid input: choose another location";
                             }
-                        } catch (NumberFormatException n) {
+                        } catch (NumberFormatException n) { //verify input is number
                             response = "Invalid format: place <location (1-9)>";
                         }
                     }
                 }
-            } catch (NullPointerException p) {}
+            } catch (NullPointerException p) {} //prevents crash upon opponent disconnect
 
             return response;
         }
@@ -490,15 +533,15 @@ class Server {
             try {
                 int maxLength = Integer.parseInt(args[0]);
                 if (maxLength > 0) { //checks if the max length is a valid number
-                    users = new String[maxLength]; //initializes the usernames[pos] array
+                    users = new String[maxLength]; //initializes the arrays
                     tBoards = new String[maxLength];
                     tTurns = new int[maxLength];
                     names = new char[maxLength];
                     for (int i = 0; i < maxLength; i++) {
-                        users[i] = null; //sets all usernames to null
+                        users[i] = null; //sets all usernames/boards to null
                         tBoards[i] = null;
-                        tTurns[i] = -1;
-                        names[i] = 0;
+                        tTurns[i] = -1; //sets all turns to -1
+                        names[i] = 0; //sets all names to 0
                     }
                 } else {
                     System.out.println("Command line format: java Server <max clients (positive int)>");
