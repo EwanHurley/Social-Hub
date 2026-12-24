@@ -65,6 +65,7 @@ class Server {
         int y = -1;
         String mode = "menu";
         String currBoard = null;
+        int localMove = -1;
 
         //command options for each mode
         String[] mainOptions = {"setName <name>", "chat <input...>", "getName", "getNameList", "getChat", "help", "exit"};
@@ -111,7 +112,7 @@ class Server {
             }
 
             if (mode.equals("TicTacToe")) { //if in TicTacToe, add all TicTacToe commands
-                if (currBoard != null && boards.get(currBoard).numPlayers == 2) {
+                if (currBoard != null && boards.get(currBoard).turn >= 0) {
                     response += curr + ": place <location (1-9)>\n";
                     curr++;
                 } else {
@@ -300,20 +301,28 @@ class Server {
                     response = "Invalid format: joinBoard <name>";
                 } else if (boards.get(input[1]) == null) {
                     response = "Invalid input: board does not exist";
-                } else if (boards.get(input[1]).numPlayers == 2) {
+                } else if (boards.get(input[1]).turn >= 0) {
                     response = "Invalid input: board is full";
                 } else {
                     if (currBoard != null && name == 'X') boards.remove(currBoard);
-                    boards.get(input[1]).numPlayers = 2;
+                    boards.get(input[1]).turn = 0;
                     currBoard = input[1];
                     name = 'O';
-                    response = currBoard + ": \n" + boards.get(input[1]).toString();
+                    response = "Opponent's turn: \n" + boards.get(input[1]).toString();
                 }
-            } else if (currBoard != null && input[0].equals("place")) {
+            } else if (currBoard != null && boards.get(currBoard).turn >= 0 && input[0].equals("place")) {
                 if (input.length != 2) {
                     response = "Invalid format: place <location (1-9)>";
+                } else if ((name == 'X' && boards.get(currBoard).turn % 2 == 1) || (name == 'O' && boards.get(currBoard).turn % 2 == 0)) {
+                    response = "Invalid input: not your turn>";
                 } else {
-
+                    try {
+                        if (!boards.get(currBoard).addPiece(name, Integer.parseInt(input[1]))) {
+                            response = "Invalid input: choose another location";
+                        }
+                    } catch (NumberFormatException n) {
+                        response = "Invalid format: place <location (1-9)>";
+                    }
                 }
             }
 

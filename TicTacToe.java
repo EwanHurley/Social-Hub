@@ -1,6 +1,6 @@
 class TicTacToe {
     char[] board = new char[9];
-    int numPlayers = 1;
+    int turn = -1;
 
     public TicTacToe() {
         for (int i = 0; i < 9; i++) {
@@ -12,6 +12,7 @@ class TicTacToe {
         if (board[i] != ' ') return false;
 
         board[i] = p;
+        turn++;
         return true;
     }
 
@@ -46,6 +47,7 @@ class TicTacToe {
         for (int i = 0; i < 9; i++) {
             board[i] = ' ';
         }
+        turn = -1;
     }
 
     public String toString() {
