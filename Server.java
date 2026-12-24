@@ -7,6 +7,7 @@ class Server {
     static String[] users; //array of usernames
     static List<String> chat = Collections.synchronizedList(new ArrayList<>()); //synchronized ArrayList of chat messages
     static List<Integer> disconnects = Collections.synchronizedList(new ArrayList<>()); //synchronized ArrayList of queue disconnections
+    static Map<String, TicTacToe> boards = Collections.synchronizedMap(new HashMap<>()); //synchronized Map of TicTacToe boards with names
     static Maze maze = new Maze(10, 10); //maze creation
     static int queueSize = 0; //the size of the queue
     static int outQueue = 0; //the number of users who have entered the server from the queue
@@ -63,11 +64,13 @@ class Server {
         int x = -1;
         int y = -1;
         String mode = "menu";
+        String currBoard = null;
 
         //command options for each mode
         String[] mainOptions = {"setName <name>", "chat <input...>", "getName", "getNameList", "getChat", "help", "exit"};
-        String[] menuOptions = {"maze"};
+        String[] menuOptions = {"maze", "TicTacToe"};
         String[] mazeOptions = {"getMaze", "spawn <char> <x> <y>", "despawn", "move <up, down, left, right>"};
+        String[] ticTacToeOptions = {"getBoards", "makeBoard <name>", "joinBoard <name>"};
 
         //constructor
         //Socket c - the client socket
@@ -104,6 +107,18 @@ class Server {
                 for (String s : mazeOptions) {
                     response += curr + ": " + s + "\n";
                     curr++;
+                }
+            }
+
+            if (mode.equals("TicTacToe")) { //if in TicTacToe, add all TicTacToe commands
+                if (currBoard != null && boards.get(currBoard).numPlayers == 2) {
+                    response += curr + ": place <location (1-9)>\n";
+                    curr++;
+                } else {
+                    for (String s : ticTacToeOptions) {
+                        response += curr + ": " + s + "\n";
+                        curr++;
+                    }
                 }
             }
 
@@ -259,6 +274,52 @@ class Server {
             return response;
         }
 
+        private String ticTacToeCommands(String[] input) {
+            String response = "";
+
+            if (input[0].equals("getBoards")) {
+                int curr = 1;
+                for (String n : boards.keySet()) {
+                    response += curr + ": " + n + "\n";
+                    curr++;
+                }
+                
+                response = response.substring(0, response.length() - 1);
+            } else if (input[0].equals("makeBoard")) {
+                if (input.length != 2) {
+                    response = "Invalid format: makeBoard <name>";
+                } else {
+                    if (currBoard != null && name == 'X') boards.remove(currBoard);
+                    boards.put(input[1], new TicTacToe());
+                    currBoard = input[1];
+                    name = 'X';
+                    response = currBoard + ": \n" + boards.get(input[1]).toString();
+                }
+            } else if (input[0].equals("joinBoard")) {
+                if (input.length != 2) {
+                    response = "Invalid format: joinBoard <name>";
+                } else if (boards.get(input[1]) == null) {
+                    response = "Invalid input: board does not exist";
+                } else if (boards.get(input[1]).numPlayers == 2) {
+                    response = "Invalid input: board is full";
+                } else {
+                    if (currBoard != null && name == 'X') boards.remove(currBoard);
+                    boards.get(input[1]).numPlayers = 2;
+                    currBoard = input[1];
+                    name = 'O';
+                    response = currBoard + ": \n" + boards.get(input[1]).toString();
+                }
+            } else if (currBoard != null && input[0].equals("place")) {
+                if (input.length != 2) {
+                    response = "Invalid format: place <location (1-9)>";
+                } else {
+
+                }
+            }
+
+            return response;
+        }
+
         //checks if an input is a valid mode command and returns a response
         //String[] input - the inputted command
         //return String - the response being sent back to the client
@@ -272,6 +333,9 @@ class Server {
             } else if (input[0].equals("maze") && mode.equals("menu")) { //sends the player to the maze
                 mode = "maze";
                 response = printOptions(); //returns the maze commands
+            } else if (input[0].equals("TicTacToe") && mode.equals("menu")) {
+                mode = "TicTacToe";
+                response = printOptions();
             }
 
             return response;
@@ -370,6 +434,7 @@ class Server {
 
                     if (response.equals("")) {
                         if (mode.equals("maze")) response = mazeCommands(message); //checks the maze commands
+                        if (mode.equals("TicTacToe")) response = ticTacToeCommands(message); //checks the TicTacToe commands
                     }
 
                     send(response); //send the response to the client
@@ -378,7 +443,8 @@ class Server {
                 if (pos >= 0) { //removes username and despawns player
                     System.out.println(users[pos] + " disconnected");
                     users[pos] = null;
-                    despawn();
+                    if (mode.equals("maze")) despawn();
+                    if (mode.equals("TicTacToe")) boards.remove(currBoard);
                 }
 
                 //close I/O and socket
