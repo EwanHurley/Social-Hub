@@ -20,6 +20,7 @@ class Server {
         PrintWriter write;
         int chatSize = chat.size();
         int pos;
+        int localUpdate = maze.getUpdate();
 
         //constructor
         //PrintWriter w - the PrintWriter for I/O
@@ -32,8 +33,7 @@ class Server {
         //sends a message to the client with valid formatting
         //String message - the message being sent
         private void send(String message) {
-            write.println(message);
-            write.println("end");
+            write.println(message.replace('\n', ';'));
         }
 
         //runs automatically upon creation
@@ -42,6 +42,11 @@ class Server {
                 if (chatSize < chat.size()) { //sends the next unread chat message
                     send(chat.get(chatSize));
                     chatSize++;
+                }
+
+                if (localUpdate < maze.getUpdate()) {
+                    send(maze.printMaze());
+                    localUpdate = maze.getUpdate();
                 }
 
                 try { //handles TicTacToe updates
@@ -57,10 +62,11 @@ class Server {
                         } else if (full) {
                             status = "Draw: \n";
                         } else if ((names[pos] == 'X' && boards.get(tBoards[pos]).getTurn() % 2 == 0) || (names[pos] == 'O' && boards.get(tBoards[pos]).getTurn() % 2 == 1)) {
-                            status = "Your turn: \n";
+                            status = "place <location (1-9)>\nYour turn: \n";
                         } else {
                             status = "Opponent's turn: \n";
                         }
+                        
                         send(status + boards.get(tBoards[pos]).toString()); //send game status followed by game state
 
                         tTurns[pos]++; //update turn
@@ -87,6 +93,7 @@ class Server {
                     tBoards[pos] = null; //reset data
                     tTurns[pos] = -1;
                     names[pos] = 0;
+                    send("Error: opponent disconnected");
                 }
 
                 try { //sleeps for 100 ms to prevent CPU overuse
@@ -113,7 +120,7 @@ class Server {
         String mode = "menu";
 
         //command options for each mode
-        String[] mainOptions = {"setnames[pos] <name>", "chat <input...>", "getName", "getNameList", "getChat", "help", "exit"};
+        String[] mainOptions = {"setName <name>", "chat <input...>", "getName", "getNameList", "getChat", "help", "exit"};
         String[] menuOptions = {"maze", "TicTacToe"};
         String[] mazeOptions = {"getMaze", "spawn <char> <x> <y>", "despawn", "move <up, down, left, right>"};
         String[] ticTacToeOptions = {"getBoards", "makeBoard <name>", "joinBoard <name>"};
@@ -179,8 +186,7 @@ class Server {
         //sends a formatted message to the client
         //String message - the message being sent
         private void send(String message) {
-            write.println(message);
-            write.println("end");
+            write.println(message.replace('\n', ';'));
         }
 
         //despawns the player from the maze
@@ -207,7 +213,7 @@ class Server {
                     users[pos] = input[1]; //modifies the player's username
                     response = "confirmed";
                 } else {
-                    response = "incorrect format: setnames[pos] <name>";
+                    response = "incorrect format: setName <name>";
                 }
             } else if (input[0].equals("chat")) { //sends a message to the chat
                 if (input.length > 1) { //verifies the input length
@@ -276,7 +282,6 @@ class Server {
                                     response = "invalid input: select different location";
                                     break;
                                 default: //success
-                                    response = maze.printMaze(); //returns the maze with the player
                                     names[pos] = input[1].charAt(0); //saves state information
                                     x = Integer.parseInt(input[2]);
                                     y = Integer.parseInt(input[3]);
@@ -289,7 +294,7 @@ class Server {
                     response = "invalid command: user has already spawned";
                 }
             } else if (input[0].equals("despawn")) { //removes the player from the maze
-                response = (despawn()) ? maze.printMaze() : "invalid command: user has not spawned yet";
+                if (!despawn()) response = "invalid command: user has not spawned yet";
             } else if (input[0].equals("move")) { //moves the player in a direction
                 if (input.length != 2 || !(input[1].equals("up") || input[1].equals("down") || input[1].equals("left") || input[1].equals("right"))) {
                     response = "invalid format: move <up, down, left, right>"; //verifies command
@@ -297,7 +302,6 @@ class Server {
                     response = "invalid command: user has not spawned yet";
                 } else {
                     if (maze.movePlayer(names[pos], x, y, input[1])) { //attempts to move the player
-                        response = maze.printMaze(); //returns the updated maze
                         switch (input[1]) { //updates player position
                             case "up":
                                 y--;
@@ -391,7 +395,14 @@ class Server {
             String response = "";
 
             if (!mode.equals("menu") && input[0].equals("menu")) { //returns the player to the main menu
-                if (mode.equals("maze")) despawn(); //despawns the player if in the maze
+                if (mode.equals("maze")) { //despawns the player if in the maze
+                    despawn();
+                } else if (mode.equals("TicTacToe")) { //resets TicTacToe variables
+                    boards.remove(tBoards[pos]);
+                    names[pos] = 0;
+                    tBoards[pos] = null;
+                    tTurns[pos] = -1;
+                }
                 mode = "menu";
                 response = printOptions(); //returns the menu commands
             } else if (input[0].equals("maze") && mode.equals("menu")) { //sends the player to the maze
@@ -490,6 +501,12 @@ class Server {
                     if (text == "") continue; //ignores empty inputs
                     
                     System.out.println(users[pos] +  " sent: " + text); //prints the client input to the server
+
+                    if (text.indexOf(';') != -1) { //handle blacklisted character
+                        send("Invalid input: cannot contain semicolon");
+                        continue;
+                    }
+
                     String[] message = text.split(" "); //splits the input into words
 
                     response = mainCommands(message); //checks the main commands

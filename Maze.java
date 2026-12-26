@@ -10,6 +10,7 @@ class Maze {
     int width, height;
     Random rand = new Random(); //define random
     Set<Character> players = new HashSet<>(); //set of all players in the maze
+    int update = 0;
 
     //constructor
     //int w - width
@@ -38,6 +39,10 @@ class Maze {
         return height;
     }
 
+    public int getUpdate() {
+        return update;
+    }
+
     //attempts to add a player to the maze (thread safe)
     //char name - player name
     //int x - player x
@@ -50,6 +55,7 @@ class Maze {
 
         if (maze[y][x].addPlayer(name)) { //adds the player to the node
             players.add(name); //adds player to set upon success and returns 0
+            update++;
             return 0;
         } else {
             return 4; //returns 4 if node is full
@@ -65,6 +71,7 @@ class Maze {
         if (!players.contains(name)) return false; //return false if player isn't in maze
         if (maze[y][x].removePlayer(name)) { //remove player from node
             players.remove(name); //remove player from set upon success and return true
+            update++;
             return true;
         }
         return false;
@@ -93,6 +100,7 @@ class Maze {
             return false;
         }
         
+        update++;
         return true;
     }
 
@@ -199,6 +207,6 @@ class Maze {
             ret += row + "\n";
         }
 
-        return ret;
+        return ret.substring(0, ret.length() - 1);
     }
 }

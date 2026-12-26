@@ -24,25 +24,26 @@ class Game {
             String message = "";
 
             try {
-                String text = read.readLine(); //reads a line of data from the server
-
-                while (text != null && !text.equals("end")) { //loops until it recieves end or the server disconnects
-                    message += text + "\n"; //adds the message to text
-
-                    text = read.readLine(); //reads the next line of data
+                message = read.readLine(); //reads a line of data from the server
+                if (message != null) {
+                    message = message.replace(';', '\n');
+                } else {
+                    message = "";
                 }
             } catch (IOException e) { //handles server disconnect
                 if (connected) System.err.println("Error reading from server");
                 System.exit(1);
             }
 
-            return message;
+            return message + "\n";
         }
 
         //automatically runs upon creation
         public void run() {
+            String message;
+
             while (connected) { //loops until disconnect
-                message = recv(); //recieves data
+                message = recv(); //reads from the server
 
                 if (queue && message.equals("connected\n")) { //exits the queue
                     queue = false;
