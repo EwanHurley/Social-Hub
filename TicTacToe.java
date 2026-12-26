@@ -1,6 +1,6 @@
 class TicTacToe {
-    char[] board = new char[9]; //initialize board
-    int turn = -1; //game has not started
+    private char[] board = new char[9]; //initialize board
+    private int turn = -1; //game has not started
 
     //constructor
     public TicTacToe() {

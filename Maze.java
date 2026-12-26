@@ -6,11 +6,11 @@ class Maze {
         UP, DOWN, LEFT, RIGHT
     }
 
-    Node[][] maze; //2D array of nodes
-    int width, height;
-    Random rand = new Random(); //define random
-    Set<Character> players = new HashSet<>(); //set of all players in the maze
-    int update = 0;
+    private Node[][] maze; //2D array of nodes
+    private int width, height;
+    private Random rand = new Random(); //define random
+    private Set<Character> players = new HashSet<>(); //set of all players in the maze
+    private int update = 0;
 
     //constructor
     //int w - width

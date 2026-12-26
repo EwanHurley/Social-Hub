@@ -3,9 +3,8 @@ import java.io.*;
 import java.net.*;
 
 class Game {
-    static String input = "";
-    static Boolean queue = true;
-    static Boolean connected = true;
+    private static Boolean queue = true;
+    private static Boolean connected = true;
 
     //passively handles input from server
     static class RecieveHandler implements Runnable {
