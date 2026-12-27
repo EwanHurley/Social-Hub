@@ -1,6 +1,6 @@
 # Multi-Client Social Hub
 
-## Features:
+## Features
 
 <b>Multi-Client TCP Server Hosting</b> - TCP server that can host a set number of players<br>
 <b>Join Queue</b> - places new users into queue when server is full<br>

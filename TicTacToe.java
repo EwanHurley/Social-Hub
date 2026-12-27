@@ -1,3 +1,7 @@
+//Owner: Ewan Hurley
+//Created Dec 23, 2026
+//Updated Dec 27, 2026
+
 class TicTacToe {
     private char[] board = new char[9]; //initialize board
     private int turn = -1; //game has not started

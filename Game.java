@@ -1,3 +1,7 @@
+//Owner: Ewan Hurley
+//Created Nov 12, 2026
+//Updated Dec 27, 2026
+
 import java.util.*;
 import java.io.*;
 import java.net.*;
