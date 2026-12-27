@@ -176,7 +176,7 @@ class Server {
             }
 
             if (users[pos].mode.equals("TicTacToe")) { //if in TicTacToe, add all TicTacToe commands
-                if (users[pos].board != null && boards.get(users[pos].board).turn >= 0) { //in game
+                if (users[pos].board != null && boards.get(users[pos].board).getTurn() >= 0) { //in game
                     response += curr + ": place <location (1-9)>\n";
                     curr++;
                 } else {
@@ -372,7 +372,7 @@ class Server {
                         response = "Invalid format: joinBoard <name>";
                     } else if (!boards.containsKey(input[1])) { //checks if board exists
                         response = "Invalid input: board does not exist";
-                    } else if (boards.get(input[1]).turn >= 0) { //checks if board is full
+                    } else if (boards.get(input[1]).getTurn() >= 0) { //checks if board is full
                         response = "Invalid input: board is full";
                     } else {
                         if (users[pos].board != null && users[pos].id == 'X') boards.remove(users[pos].board); //removes board if already in one
@@ -380,10 +380,10 @@ class Server {
                         users[pos].board = input[1]; //update values
                         users[pos].id = 'O';
                     }
-                } else if (users[pos].board != null && boards.get(users[pos].board).turn >= 0 && input[0].equals("place")) { //places an X or O on the board
+                } else if (users[pos].board != null && boards.get(users[pos].board).getTurn() >= 0 && input[0].equals("place")) { //places an X or O on the board
                     if (input.length != 2) { //validates input length
                         response = "Invalid format: place <location (1-9)>";
-                    } else if ((users[pos].id == 'X' && boards.get(users[pos].board).turn % 2 == 1) || (users[pos].id == 'O' && boards.get(users[pos].board).turn % 2 == 0)) { //checks player turn
+                    } else if ((users[pos].id == 'X' && boards.get(users[pos].board).getTurn() % 2 == 1) || (users[pos].id == 'O' && boards.get(users[pos].board).getTurn() % 2 == 0)) { //checks player turn
                         response = "Invalid input: not your turn";
                     } else {
                         try {
@@ -454,7 +454,7 @@ class Server {
         //places the player into the queue until a spot is available
         private Boolean handleQueue() {
             int localOutQueue = outQueue;
-            int disPos = 0; 
+            int disPos = disconnects.size(); 
 
             try {
                 if (attemptJoin()) return true; //initial join attempt
